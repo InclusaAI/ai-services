@@ -15,11 +15,14 @@ from inclusaai_contracts.events import AudioChunk, TranscriptSegment
 
 from app.config import Settings
 from app.inference.engine import AsrEngine
+from app.insights import InsightStore
 from app.postprocessing.segments import to_segment
 from app.preprocessing.audio import decode_audio, decode_audio_bytes
 
 
-def build_router(engine: AsrEngine, settings: Settings) -> APIRouter:
+def build_router(
+    engine: AsrEngine, settings: Settings, insights: InsightStore | None = None
+) -> APIRouter:
     router = APIRouter(prefix="/v1", tags=["asr"])
 
     @router.post("/transcribe", response_model=list[TranscriptSegment])
@@ -32,6 +35,15 @@ def build_router(engine: AsrEngine, settings: Settings) -> APIRouter:
         """
         pcm = decode_audio(chunk)
         results = engine.transcribe(pcm, sample_rate=16000, base_ms=chunk.timestamp_ms)
+        if insights is not None:
+            for t in results:
+                insights.record_transcript(
+                    chunk.session_id,
+                    t.text,
+                    timestamp_ms=t.start_ms,
+                    confidence=t.confidence,
+                    duration_ms=t.end_ms - t.start_ms or 1000,
+                )
         return [to_segment(chunk, t, settings.transcript_language) for t in results]
 
     @router.post("/transcribe/file", response_model=list[TranscriptSegment])
@@ -67,6 +79,15 @@ def build_router(engine: AsrEngine, settings: Settings) -> APIRouter:
         )
         # Override: we already have PCM, call engine directly
         results = engine.transcribe(pcm, sample_rate=16000, base_ms=chunk.timestamp_ms)
+        if insights is not None:
+            for t in results:
+                insights.record_transcript(
+                    session_id,
+                    t.text,
+                    timestamp_ms=t.start_ms,
+                    confidence=t.confidence,
+                    duration_ms=t.end_ms - t.start_ms or 1000,
+                )
         return [to_segment(chunk, t, settings.transcript_language) for t in results]
 
     @router.get("/formats")

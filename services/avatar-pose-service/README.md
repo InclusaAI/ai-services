@@ -28,3 +28,18 @@ sequence — a [`pose-format`](https://github.com/sign-language-processing/pose)
 It is a placeholder for real motion data (see that module) and fingerspells out-of-vocabulary text.
 A learned text→pose model is an optional future replacement for this lookup. See
 `services/asr-service` for the fuller reference.
+
+## Client-facing APIs
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/v1/pose` | 30fps pose sequence for text. `format: "keypoints"` (default) or `format: "bones"` (canonical bone rotations, ready for a rigged GLB). |
+| `GET` | `/v1/vocabulary` | The closed-set vocabulary and fingerspelling alphabet. |
+| `POST` | `/v1/gloss` | Natural text → sign gloss tokens (`glossTokens`, `expressions`). |
+| `WebSocket` | `/v1/pose/stream` | Stream text chunks in, 30fps pose frames out, without buffering a whole sentence. |
+
+The `bones` format is produced server-side by
+[`inclusaai_pose_tools.keypoints_to_bones`](../../shared/pose_tools/src/inclusaai_pose_tools/bones.py)
+so low-powered clients avoid per-frame inverse kinematics. The glosses (both here and
+in the vocabulary) are explicitly **unverified placeholders** pending the ADR-0002
+Deaf-community / linguist consultation.

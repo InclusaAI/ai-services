@@ -20,11 +20,13 @@ Public API
 ``holistic_to_skeleton``   MediaPipe Holistic ``Pose`` → 51-point ``Pose``
 ``fake_skeleton_pose``     deterministic placeholder ``Pose`` (offline/tests)
 ``pose_code`` / ``pose_for_code``   placeholder class-code reduction + inverse
+``keypoints_to_bones``  keypoints -> canonical bone rotations (``format=bones``)
 ``to_pose_bytes`` / ``read_pose_bytes``   ``.pose`` binary (de)serialization
 """
 
 from __future__ import annotations
 
+from .bones import BONE_DEFINITIONS, keypoints_to_bones
 from .codes import pose_code, pose_for_code
 from .convert import frame_count, keypoints_to_pose, pose_to_keypoints
 from .fakes import fake_skeleton_pose
@@ -53,6 +55,8 @@ __all__ = [
     "fake_skeleton_pose",
     "pose_code",
     "pose_for_code",
+    "BONE_DEFINITIONS",
+    "keypoints_to_bones",
     "to_pose_bytes",
     "read_pose_bytes",
 ]
