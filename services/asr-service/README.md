@@ -36,6 +36,23 @@ app/
     grpc_server.py   # streaming ASR servicer skeleton (implements grpc-contracts AsrService)
 ```
 
+## Client-facing APIs
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/` | Service info |
+| `GET` | `/v1/formats` | Supported audio encodings |
+| `POST` | `/v1/transcribe` | One audio chunk (JSON/base64) |
+| `POST` | `/v1/transcribe/file` | Complete audio file upload |
+| `WebSocket` | `/v1/transcribe/stream` | Persistent binary PCM stream; partial hypotheses then a final commit |
+| `GET` | `/v1/sessions/{sessionId}/insights` | Speaking pace (wpm), clarity, engagement and a recommendation |
+
+The WebSocket accepts binary `pcm_s16le` frames (16 kHz mono) and an optional JSON
+`{"type": "end"}` control frame. Responses use the frontend contract
+(`startMs` / `endMs` / `sessionId`). Presenter telemetry is kept in a process-local
+sliding window (`app/insights.py`) and updated by both transcription paths; a
+multi-replica deployment should back it with shared state.
+
 ## Run locally
 
 ```bash

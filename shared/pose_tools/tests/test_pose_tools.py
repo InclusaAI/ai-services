@@ -17,6 +17,27 @@ from pose_format.pose_header import (
 )
 
 # ---------------------------------------------------------------------------
+# bones retargeting
+# ---------------------------------------------------------------------------
+
+
+def test_keypoints_to_bones_returns_unit_quaternions():
+    frame = [
+        PoseKeypoint(x=(i % 7) / 7, y=(i % 5) / 5, z=(i % 3) / 10) for i in range(NUM_KEYPOINTS)
+    ]
+    bones = pt.keypoints_to_bones(frame)
+    assert {"neck", "rightUpperArm", "rightLowerArm", "rightHand"} <= bones.keys()
+    for bone in bones.values():
+        q = bone.rotation
+        assert abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1.0) < 1e-9
+
+
+def test_keypoints_to_bones_handles_truncated_frames():
+    bones = pt.keypoints_to_bones([PoseKeypoint(x=0.5, y=0.5)])
+    assert bones["rightUpperArm"].rotation.w == 1.0
+
+
+# ---------------------------------------------------------------------------
 # header
 # ---------------------------------------------------------------------------
 
