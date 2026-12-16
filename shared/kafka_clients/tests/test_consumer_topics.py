@@ -20,13 +20,28 @@ are pinned here because both bit the first version of this fix:
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pytest
 from inclusaai_kafka_clients import consumer as consumer_module
-from inclusaai_kafka_clients.consumer import KafkaEventConsumer, _auto_create_topics_enabled
+from inclusaai_kafka_clients.consumer import (
+    KafkaEventConsumer,
+    _auto_create_topics_enabled,
+    _topics_to_pattern,
+)
 
 _ERR_ALREADY_EXISTS = 25
 _ERR_POLICY_VIOLATION = 33
+
+
+def test_topics_to_pattern_is_exact_match() -> None:
+    compiled = re.compile(
+        _topics_to_pattern(["ai.translation.result", "ai.transcript.segment"])
+    )
+    assert compiled.match("ai.translation.result")
+    assert compiled.match("ai.transcript.segment")
+    assert not compiled.match("ai.translation.result.extra")
+    assert not compiled.match("other.topic")
 
 
 class FakeResponse:
@@ -163,10 +178,12 @@ async def test_start_creates_missing_topics_before_subscribing(fake_admin, fake_
     admin = FakeAdmin.instances[0]
     assert admin.created == ["ai.transcript.segment", "ai.translation.result"]
     assert admin.stopped is True
-    assert fake_consumer.instances[0].subscribed_topics == [
-        "ai.transcript.segment",
-        "ai.translation.result",
-    ]
+    # Fixed topics are subscribed by pattern: that is what prevents
+    # _wait_topics() from crashing boot when a topic is missing.
+    assert fake_consumer.instances[0].subscribed_topics is None
+    assert fake_consumer.instances[0].subscribed_pattern == (
+        r"^(ai\.transcript\.segment|ai\.translation\.result)$"
+    )
     assert fake_consumer.instances[0].started is True
 
 

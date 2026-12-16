@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from collections.abc import AsyncIterator
 
@@ -28,6 +29,23 @@ def _auto_create_topics_enabled() -> bool:
         "no",
         "off",
     }
+
+
+def _topics_to_pattern(topics: list[str]) -> str:
+    """Exact-match regex for a set of fixed topic names.
+
+    Fixed topics are subscribed by *pattern* rather than by explicit topic
+    list: aiokafka's ``AIOKafkaConsumer.start()`` calls ``_wait_topics()``,
+    which waits on metadata for every explicitly named topic and raises
+    ``UnknownTopicOrPartitionError`` if one is missing. On a managed broker
+    with auto-create disabled (Aiven Inkless/Standard), a topic nobody has
+    created yet therefore crash-looped the service at startup. Pattern
+    subscriptions skip ``_wait_topics()`` entirely and discover matching
+    topics on each metadata refresh, so a topic that appears later (created
+    by a producer or by the admin client below) is picked up without a
+    restart.
+    """
+    return "^(" + "|".join(re.escape(topic) for topic in topics) + ")$"
 
 
 # Kafka error codes (CreateTopics per-topic errors arrive in the response
@@ -197,23 +215,32 @@ class KafkaEventConsumer:
         self._consumer: AIOKafkaConsumer | None = None
 
     async def start(self) -> None:
-        # Per-session media topics (pattern subscriptions) are created by the
-        # media backend; fixed topics are ensured here (see _ensure_topics_exist).
+        # Best-effort creation of fixed topics. Never fatal: pattern
+        # subscription below means a missing topic can no longer crash boot.
         if not self._pattern:
             await _ensure_topics_exist(self._bootstrap, self._topics or [], self._service)
+
         self._consumer = AIOKafkaConsumer(
             bootstrap_servers=self._bootstrap,
             group_id=self._group,
             auto_offset_reset=self._auto_offset_reset,
             enable_auto_commit=True,
+            # Discover topics created after startup within a few seconds.
+            metadata_max_age_ms=5_000,
             **security_kwargs(),
         )
         if self._pattern:
-            self._consumer.subscribe(pattern=self._pattern)
+            subscription = self._pattern
         else:
-            self._consumer.subscribe(topics=self._topics)
+            subscription = _topics_to_pattern(self._topics or [])
+        self._consumer.subscribe(pattern=subscription)
         await self._consumer.start()
-        log.info("consumer.started", group=self._group, topics=self._topics, pattern=self._pattern)
+        log.info(
+            "consumer.started",
+            group=self._group,
+            topics=self._topics,
+            pattern=subscription,
+        )
 
     async def stop(self) -> None:
         if self._consumer is not None:
