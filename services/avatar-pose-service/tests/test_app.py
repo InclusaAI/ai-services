@@ -69,9 +69,13 @@ def test_pose_endpoint_returns_contract_valid_frames(settings: Settings) -> None
             "/v1/pose", json={"text": "hello there", "session_id": "s1", "start_ms": 0}
         )
     assert response.status_code == 200
-    frames = response.json()
+    body = response.json()
+    frames = body["frames"]
     assert frames
-    assert frames[0]["phrase_id"] == "hello"  # in-vocabulary -> closed-set phrase
+    # Merged contract (main PR #12): phrase/session live on the wrapper, the
+    # per-frame payload (index/timing/keypoints) lives in `frames`.
+    assert body["phrase_id"] == "hello"  # in-vocabulary -> closed-set phrase
+    assert body["session_id"] == "s1"
     assert [f["frame_index"] for f in frames] == list(range(len(frames)))
     assert all(len(f["keypoints"]) > 0 for f in frames)
 
@@ -79,16 +83,17 @@ def test_pose_endpoint_returns_contract_valid_frames(settings: Settings) -> None
 def test_pose_endpoint_fingerspells_out_of_vocabulary_text(settings: Settings) -> None:
     _, app = _app(settings)
     with TestClient(app) as client:
-        frames = client.post("/v1/pose", json={"text": "zzz"}).json()
+        body = client.post("/v1/pose", json={"text": "zzz"}).json()
+    frames = body["frames"]
     assert frames  # still produces a pose, just with no closed-set phrase
-    assert frames[0]["phrase_id"] is None
+    assert body["phrase_id"] is None
 
 
 def test_pose_endpoint_anchors_on_the_requested_start_ms(settings: Settings) -> None:
     """The REST path has no source timing, so an explicit anchor must be honoured."""
     _, app = _app(settings)
     with TestClient(app) as client:
-        frames = client.post("/v1/pose", json={"text": "hello", "start_ms": 5000}).json()
+        frames = client.post("/v1/pose", json={"text": "hello", "start_ms": 5000}).json()["frames"]
     assert frames[0]["timestamp_ms"] == 5000
     assert frames[1]["timestamp_ms"] > frames[0]["timestamp_ms"]
 
@@ -130,7 +135,8 @@ def test_documented_example_request_actually_works(settings: Settings) -> None:
     with TestClient(app) as client:
         response = client.post("/v1/pose", json=example)
     assert response.status_code == 200
-    frames = response.json()
-    assert frames and frames[0]["phrase_id"] == "hello"
-    assert frames[0]["session_id"] == example["session_id"]
+    body = response.json()
+    frames = body["frames"]
+    assert frames and body["phrase_id"] == "hello"
+    assert body["session_id"] == example["session_id"]
     assert frames[0]["timestamp_ms"] == example["start_ms"]

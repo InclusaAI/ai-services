@@ -5,6 +5,6 @@ Replace with the generated bindings from @inclusaai/kafka-contracts and
 path stable so services don't have to change.
 """
 
-from inclusaai_contracts import events, schema_registry
+from inclusaai_contracts import api, events, schema_registry
 
-__all__ = ["events", "schema_registry"]
+__all__ = ["api", "events", "schema_registry"]
