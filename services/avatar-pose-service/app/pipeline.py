@@ -9,6 +9,10 @@ map"), closing the loop in both directions:
   recognizes the gloss, translation renders it, and the avatar signs the translated
   text back out so hearing participants can *see* what was said. Without this input the
   service is captions-only in reverse.
+
+  Both logical inputs arrive on the single physical topic ``ai.transcript.segment``
+  (the Aiven plan caps user topics): the shared consumer restores the
+  ``ai.translation.result`` event key from the ``translated_text`` field.
 """
 
 from __future__ import annotations
@@ -55,9 +59,7 @@ class AvatarPosePipeline(BaseInferencePipeline):
     usage_unit = "avatar_pose_frame"
 
     def __init__(self, settings: Settings) -> None:
-        super().__init__(
-            settings, topics=["ai.transcript.segment", "ai.translation.result"]
-        )
+        super().__init__(settings, topics=["ai.transcript.segment"])
         self.fps = settings.fps
         self.engine = PoseEngine(settings)
 

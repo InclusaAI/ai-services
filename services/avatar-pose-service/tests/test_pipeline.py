@@ -78,7 +78,7 @@ async def test_handle_publishes_when_ungated(
 def test_pipeline_subscribes_to_both_text_inputs() -> None:
     """Both legs of the round trip: speech->avatar and the Deaf-presenter leg."""
     pipeline = AvatarPosePipeline(Settings(service_name="t", kafka_bootstrap_servers=""))
-    assert sorted(pipeline._topics) == ["ai.transcript.segment", "ai.translation.result"]
+    assert pipeline._topics == ["ai.transcript.segment"]
 
 
 # ------------------------------------------------------- ai.translation.result leg

@@ -45,7 +45,7 @@ async def test_handle_publishes_when_ungated(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -72,7 +72,7 @@ async def test_handle_consumes_sign_recognition(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -93,7 +93,7 @@ async def test_sign_leg_translates_the_gloss_not_the_label(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -112,7 +112,7 @@ async def test_sign_leg_falls_back_to_label_when_gloss_is_absent(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -129,7 +129,7 @@ async def test_sign_leg_uses_the_gloss_text_language_not_the_sign_language(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -147,7 +147,7 @@ async def test_sign_leg_is_still_preference_gated(
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)
@@ -168,7 +168,7 @@ async def test_unrelated_events_are_ignored(settings: Settings, monkeypatch) -> 
     pipeline.engine.load()
     published: list[tuple[str, object]] = []
 
-    async def fake_publish(event_key, payload, *, key=None):  # noqa: ANN001, ANN202
+    async def fake_publish(event_key, payload, *, key=None, topic=None):  # noqa: ANN001, ANN202
         published.append((event_key, payload))
 
     monkeypatch.setattr(pipeline, "publish", fake_publish)

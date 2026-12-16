@@ -18,7 +18,7 @@ class TtsPipeline(BaseInferencePipeline):
     usage_unit = "tts_chunk"
 
     def __init__(self, settings: Settings) -> None:
-        super().__init__(settings, topics=["ai.translation.result"])
+        super().__init__(settings, topics=["ai.transcript.segment"])
         self.sample_rate = settings.sample_rate
         self.encoding = settings.encoding
         self.engine = TtsEngine(settings)
