@@ -253,8 +253,21 @@ class KafkaEventConsumer:
             raise RuntimeError("KafkaEventConsumer.start() must be called before messages().")
         async for record in self._consumer:
             try:
+                payload = json.loads(record.value.decode())
                 event_key = topic_to_event_key(record.topic)
-                model = schema_registry.validate(event_key, json.loads(record.value.decode()))
+                # The Aiven plan caps user topics, so transcript segments and
+                # translation results share `ai.transcript.segment`. A
+                # TranslationResult always carries `translated_text`; a
+                # TranscriptSegment never does. Restore the logical event key
+                # before validation so each service still receives its own
+                # typed model and metrics stay attributed correctly.
+                if (
+                    event_key == "ai.transcript.segment"
+                    and isinstance(payload, dict)
+                    and "translated_text" in payload
+                ):
+                    event_key = "ai.translation.result"
+                model = schema_registry.validate(event_key, payload)
             except Exception as exc:  # noqa: BLE001 — a poison message must not kill the loop
                 log.warning("consumer.decode_failed", topic=record.topic, error=str(exc))
                 continue

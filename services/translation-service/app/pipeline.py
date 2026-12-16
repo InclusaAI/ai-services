@@ -105,4 +105,13 @@ class TranslationPipeline(BaseInferencePipeline):
             source=request.source_language,
             target=self.target,
         )
-        await self.publish("ai.translation.result", result, key=request.session_id)
+        # Shared topic: translation results are published to
+        # ai.transcript.segment because the Aiven plan caps user topics and
+        # `ai.translation.result` cannot be created. Consumers recover the
+        # logical event key from the payload (see KafkaEventConsumer.messages).
+        await self.publish(
+            "ai.translation.result",
+            result,
+            key=request.session_id,
+            topic="ai.transcript.segment",
+        )
