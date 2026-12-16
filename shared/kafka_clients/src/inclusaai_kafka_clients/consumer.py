@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import time
 from collections.abc import AsyncIterator
 
 from aiokafka import AIOKafkaConsumer
@@ -28,19 +30,94 @@ def _auto_create_topics_enabled() -> bool:
     }
 
 
+# Kafka error codes (CreateTopics per-topic errors arrive in the response
+# body, they are NOT raised as Python exceptions by aiokafka).
+_ERR_NONE = 0
+_ERR_TOPIC_ALREADY_EXISTS = 25
+
+_CREATE_ATTEMPTS = 3
+_CREATE_TIMEOUT_MS = 60_000
+_TOPIC_VISIBILITY_TIMEOUT_SECONDS = 60.0
+_TOPIC_VISIBILITY_POLL_SECONDS = 2.0
+
+
+def _topic_errors(response) -> dict[str, tuple[int, str | None]]:
+    """Map topic name -> (error_code, error_message) from a CreateTopics response."""
+    try:
+        obj = response.to_object() if hasattr(response, "to_object") else response
+    except Exception:  # noqa: BLE001 — an unparsable response is treated as empty
+        return {}
+    errors: dict[str, tuple[int, str | None]] = {}
+    for entry in obj.get("topic_errors", []) if isinstance(obj, dict) else []:
+        name = entry.get("topic") or entry.get("name")
+        if name:
+            errors[str(name)] = (
+                int(entry.get("error_code") or 0),
+                entry.get("error_message"),
+            )
+    return errors
+
+
+async def _create_topic_with_retries(admin: AIOKafkaAdminClient, topic: str) -> None:
+    for attempt in range(1, _CREATE_ATTEMPTS + 1):
+        try:
+            response = await admin.create_topics(
+                [NewTopic(name=topic, num_partitions=1, replication_factor=1)],
+                timeout_ms=_CREATE_TIMEOUT_MS,
+            )
+        except TopicAlreadyExistsError:
+            return
+        except Exception as exc:  # noqa: BLE001 — retryable transport/controller errors
+            log.warning(
+                "consumer.topic_create_failed",
+                topic=topic,
+                attempt=attempt,
+                error=str(exc),
+            )
+            if attempt < _CREATE_ATTEMPTS:
+                await asyncio.sleep(2 * attempt)
+            continue
+
+        code, message = _topic_errors(response).get(topic, (_ERR_NONE, None))
+        if code == _ERR_NONE:
+            log.info("consumer.topic_created", topic=topic)
+            return
+        if code == _ERR_TOPIC_ALREADY_EXISTS:
+            return
+        log.warning(
+            "consumer.topic_create_rejected",
+            topic=topic,
+            attempt=attempt,
+            error_code=code,
+            error_message=message,
+        )
+        if attempt < _CREATE_ATTEMPTS:
+            await asyncio.sleep(2 * attempt)
+
+
 async def _ensure_topics_exist(
     bootstrap_servers: str, topics: list[str], service_name: str
 ) -> None:
-    """Create any missing fixed topics before subscribing.
+    """Create any missing fixed topics before subscribing, then wait until
+    they are visible in cluster metadata.
 
     Managed clusters (Aiven) ship with broker-side auto-create disabled, so
     subscribing to a topic nobody has created yet makes aiokafka wait for
     metadata until it raises ``UnknownTopicOrPartitionError`` and the whole
     process exits at startup (crash-loop on Render). Every fixed topic this
     platform consumes is declared in ``topics.py``, so creating it here —
-    one partition, replication factor 1 — is safe and idempotent: an
-    already-existing topic is the expected case on every restart after the
-    first. Set ``KAFKA_AUTO_CREATE_TOPICS=false`` to opt out when topics are
+    one partition, replication factor 1 — is safe and idempotent.
+
+    Two subtleties learned from the Aiven deployment:
+
+    * aiokafka's ``create_topics`` does not raise per-topic broker errors —
+      they come back in the response ``topic_errors``, so they must be parsed
+      (and retried) explicitly, or a rejected creation looks like success.
+    * A newly created topic is not instantly visible to a fresh consumer's
+      metadata requests, so visibility is polled via ``list_topics`` for up
+      to ``_TOPIC_VISIBILITY_TIMEOUT_SECONDS`` before subscribing.
+
+    Set ``KAFKA_AUTO_CREATE_TOPICS=false`` to opt out when topics are
     provisioned centrally.
     """
     if not _auto_create_topics_enabled() or not topics:
@@ -49,20 +126,34 @@ async def _ensure_topics_exist(
     admin = AIOKafkaAdminClient(
         bootstrap_servers=bootstrap_servers,
         client_id=f"{service_name}-topic-admin",
+        request_timeout_ms=120_000,
         **security_kwargs(),
     )
     try:
         await admin.start()
         for topic in topics:
+            await _create_topic_with_retries(admin, topic)
+
+        deadline = time.monotonic() + _TOPIC_VISIBILITY_TIMEOUT_SECONDS
+        while True:
             try:
-                await admin.create_topics(
-                    [NewTopic(name=topic, num_partitions=1, replication_factor=1)]
+                visible = set(await admin.list_topics())
+            except Exception as exc:  # noqa: BLE001 — keep polling until the deadline
+                log.warning("consumer.topic_list_failed", error=str(exc))
+                visible = set()
+            missing = [topic for topic in topics if topic not in visible]
+            if not missing:
+                break
+            if time.monotonic() >= deadline:
+                log.error(
+                    "consumer.topic_not_visible",
+                    topics=missing,
+                    timeout_seconds=_TOPIC_VISIBILITY_TIMEOUT_SECONDS,
                 )
-                log.info("consumer.topic_created", topic=topic)
-            except TopicAlreadyExistsError:
-                continue
-            except Exception as exc:  # noqa: BLE001 — try the rest, then subscribe
-                log.warning("consumer.topic_create_failed", topic=topic, error=str(exc))
+                break
+            await asyncio.sleep(
+                min(_TOPIC_VISIBILITY_POLL_SECONDS, max(0.0, deadline - time.monotonic()))
+            )
         log.info("consumer.topics_ensured", topics=topics)
     except Exception as exc:  # noqa: BLE001 — subscribe below surfaces the real error
         log.warning("consumer.topic_ensure_failed", topics=topics, error=str(exc))
