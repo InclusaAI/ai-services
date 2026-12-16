@@ -166,6 +166,11 @@ class VocabularyResponse(ApiModel):
     phrases: list[VocabularyEntry]
     fingerspelling_alphabet: list[str] = Field(alias="fingerspellingAlphabet")
     note: str | None = None
+    # Superset fields retained from the avatar debug REST surface: the closed
+    # set size and frame rate, plus the alphabet under its plain field name.
+    fps: int | None = None
+    phrase_count: int | None = None
+    fingerspelling: list[str] | None = None
 
 
 # --------------------------------------------------------------------------- #

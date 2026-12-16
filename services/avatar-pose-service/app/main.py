@@ -1,5 +1,9 @@
 """avatar-pose-service entrypoint.
 
+Builds the shared FastAPI app (health, readiness, metrics, structured logging,
+tracing) and attaches the avatar pipeline to its lifespan plus the REST and
+streaming routers.
+
 Run with:  uv run uvicorn app.main:app --host 0.0.0.0 --port 8080
 """
 

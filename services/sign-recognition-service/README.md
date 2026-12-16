@@ -30,7 +30,66 @@ app/
     fingerspelling.py# rule-based ASL handshape classifier over the 51-pt skeleton (offline, model-free)
   postprocessing.py  # build the SignRecognitionResult contract payload
   pipeline.py        # video.frame -> sign.recognition.result (buffers per-session gesture windows)
+  api/rest.py        # debug REST router: POST /v1/recognize, GET /v1/labels
 ```
+
+### Debug REST API
+
+Health/readiness/metrics come from `inclusaai_ai_core`; this adds a synchronous,
+broker-free view of the engine. Interactive docs are at `/docs`, and every request
+body is **pre-filled with a working example** so "Try it out" just works.
+
+| | Route | Purpose |
+|---|---|---|
+| `POST` | `/v1/recognize` | One `VideoFrame` (base64 JPEG) -> `[SignRecognitionResult]` |
+| `GET` | `/v1/labels` | The closed label set + fingerspelling alphabet + window config |
+
+Try it with curl (the payload is a real 1x1 JPEG):
+
+```bash
+curl -sS -X POST http://localhost:8080/v1/recognize \
+  -H 'Content-Type: application/json' \
+  -d '{"session_id":"demo","presenter_id":"p1","sequence":0,"timestamp_ms":0,
+       "width":1,"height":1,"fps":15,
+       "payload_b64":"/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="}'
+# -> [{"session_id":"demo-session","signer_id":"presenter-1","segment_id":"sign_...",
+#      "label":"number_10","gloss":"TEN","is_fingerspelling":false,
+#      "start_ms":0,"end_ms":0,"confidence":null,"sign_language":"ASL"}]
+```
+
+(`label` is a **placeholder** — with MediaPipe uninstalled, extraction degrades to a
+deterministic fake pose, so the label is arbitrary. The `sign_<random>` segment id is
+generated per call. This is the plumbing under test, not recognition quality.)
+
+```bash
+curl -sS http://localhost:8080/v1/labels | jq '{sign_language, phrases: (.phrases|length), fingerspelling}'
+# {"sign_language":"ASL","phrases":56,"fingerspelling":["a","b","c", ...]}  (26 letters)
+```
+
+**Status codes** — bad input is always a 4xx, never a 500:
+
+| Code | Meaning |
+|---|---|
+| `200` | Zero or one result. `[]` means nothing to recognize (empty payload -> no pose). |
+| `422` | Missing/invalid fields, **or** `payload_b64` is not valid base64 (the message says so). |
+
+This is the **single-frame** path: the Kafka pipeline buffers a gesture window and
+majority-votes before publishing, so a noisy frame here can flip a label the pipeline
+would have smoothed out. Use it for smoke tests, not for parity checking.
+
+### Preference gating
+
+Recognition feeds **two** channels — `CAPTIONS` (gloss -> captions) and `TRANSLATION`
+(gloss -> translation -> tts) — so it is gated on "is *any* of these needed"
+(`output_channels`), not on a single channel. A single-channel check would switch the
+work off as soon as either channel was disabled, dropping output somebody still
+needed. Gating is fail-open: until preferences for a session arrive, recognition runs.
+
+Per-session gesture windows are held in an LRU-bounded cache
+(`max_gesture_sessions`, default 256). The broker fans every session's frames to every
+replica, so without a bound a session that stops mid-window would pin its partial
+buffer for the process lifetime. A gated-off session's partial window is dropped rather
+than resumed.
 
 ### Representation & perception
 
