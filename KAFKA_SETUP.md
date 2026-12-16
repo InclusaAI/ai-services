@@ -19,7 +19,7 @@ All services use the same Kafka client configuration mechanism. Set these enviro
 
 | Variable | Value | Source |
 |----------|-------|--------|
-| `KAFKA_BOOTSTRAP_SERVERS` | `kafka-9780174-imkargi-90f4.l.aivencloud.com:27345` | Aiven console → "Service URI" |
+| `KAFKA_BOOTSTRAP_SERVERS` | `kafka-e242179-inclusaai.l.aivencloud.com:20521` | Aiven console → "Service URI" |
 | `KAFKA_SECURITY_PROTOCOL` | `SASL_SSL` | Fixed for Aiven SASL |
 | `KAFKA_SASL_MECHANISM` | `SCRAM-SHA-256` | Fixed for Aiven |
 | `KAFKA_SASL_USERNAME` | `avnadmin` | Aiven console → "User" |
@@ -62,7 +62,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: KAFKA_BOOTSTRAP_SERVERS
-        value: kafka-9780174-imkargi-90f4.l.aivencloud.com:27345
+        value: kafka-e242179-inclusaai.l.aivencloud.com:20521
       - key: KAFKA_SECURITY_PROTOCOL
         value: SASL_SSL
       - key: KAFKA_SASL_MECHANISM
@@ -97,7 +97,7 @@ After deploying with these variables, check the service logs:
 1. Go to Render dashboard → service
 2. Look for this message (should appear ~1-2 minutes after deploy):
    ```
-   INFO: producer.started bootstrap=kafka-9780174-imkargi-90f4.l.aivencloud.com:27345
+   INFO: producer.started bootstrap=kafka-e242179-inclusaai.l.aivencloud.com:20521
    INFO: consumer.started group=sign-recognition-service topics=[...]
    ```
 

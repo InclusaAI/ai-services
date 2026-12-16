@@ -189,7 +189,7 @@ envVarGroups:
       # with `fromGroup`, and a key set at the service level would silently win
       # over the group value, so do not re-add KAFKA_BOOTSTRAP_SERVERS per service.
       - key: KAFKA_BOOTSTRAP_SERVERS
-        value: kafka-9780174-imkargi-90f4.l.aivencloud.com:27345
+        value: kafka-e242179-inclusaai.l.aivencloud.com:20521
       # SASL_SSL + PLAIN is what Aiven expects. Set explicitly rather than relying on
       # the "credentials imply SASL_SSL" default so the protocol is visible in config.
       - key: KAFKA_SECURITY_PROTOCOL
@@ -201,6 +201,12 @@ envVarGroups:
         sync: false
       - key: KAFKA_PASSWORD
         sync: false
+      # Fixed-topic consumers create their topics if missing (Aiven has broker
+      # auto-create off; a missing topic otherwise crash-loops startup with
+      # UnknownTopicOrPartitionError). Set to "false" where topics are
+      # provisioned centrally instead.
+      - key: KAFKA_AUTO_CREATE_TOPICS
+        value: "true"
       # Aiven's TLS chain is signed by a private CA that is not in the system trust
       # store. Paste the PEM body (not a path) — security_kwargs writes it to a temp
       # file once and pins an ssl_context.
